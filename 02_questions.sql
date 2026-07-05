@@ -40,3 +40,51 @@ GROUP BY tr.product_category_name_english
 ORDER BY 2 DESC;
 -- 1) товари для дому найчастіше купляють, але найбільша
 -- виручка з товарів для краси та здоров'я
+
+-- 4. Який відсоток скасованих замовлень по кожному продавцю?
+WITH general_orders AS (
+	SELECT it.seller_id
+	, COUNT(it.order_id) AS num_of_orders_by_seller
+FROM orders o
+INNER JOIN order_items it ON o.order_id = it.order_id
+GROUP BY it.seller_id
+), 
+canceled_orders as (
+SELECT it.seller_id
+	, COUNT(it.order_id) AS num_of_canceled_orders
+FROM orders o
+INNER JOIN order_items it ON o.order_id = it.order_id
+WHERE o.order_status = 'canceled'
+GROUP BY it.seller_id
+)
+
+SELECT g.seller_id
+	, g.num_of_orders_by_seller
+	, CASE WHEN num_of_canceled_orders is null
+		THEN 0
+		else c.num_of_canceled_orders
+		END
+	, ROUND((COALESCE(c.num_of_canceled_orders, 0)::numeric / g.num_of_orders_by_seller * 100.0), 2) AS percent_of_canceled_orders
+FROM general_orders g
+LEFT JOIN canceled_orders c ON g.seller_id = c.seller_id
+ORDER BY percent_of_canceled_orders DESC;
+-- 1) приблизно 1.3% продавців мають 100% скасованих замовлень, також 
+-- кількість замовлень в них не перевищує 5, тому ці продавці не дуже
+-- 2) майже 90% не мають скасованих замовлень
+-- 3) лише 1% продавців мають велику кількість замовлень(500+) та 
+-- мінімум скасованих менше 1%
+
+-- 5) Топ 10 продавців з найнижчим середнім рейтингом (мінімум 10 відгуків)?
+SELECT it.seller_id
+	, COUNT(r.review_id) AS num_of_reviews
+	, ROUND(AVG(r.review_score), 2) AS avg_review_score
+FROM order_reviews r
+INNER JOIN order_items it ON it.order_id = r.order_id
+GROUP BY it.seller_id
+HAVING COUNT(r.review_id) > 10
+ORDER BY 3 ASC
+LIMIT 10;
+-- 1) майже 64% продавів мають 4+ середній рейтинг, це свідчить,
+-- що більшість продавців мають хороший товар
+-- 2) продавці з найбільшою к-стю відгуків(800+) мають хороший
+-- середній показник відгуків 3.8+/5, окрім 1 продавця 
